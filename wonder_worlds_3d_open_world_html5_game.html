@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Wonder Worlds — 3D Valley & Detailed Sector Simulation</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif; background: #142218; }
+  #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  /* Top Resource & Telemetry Bar */
+  #hud-top {
+    position: fixed; top: 8px; left: 8px; right: 8px; z-index: 25;
+    display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: space-between;
+    pointer-events: none;
+  }
+  .hud-group { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; pointer-events: auto; }
+  .pill {
+    background: rgba(247, 240, 224, 0.94); border: 2px solid #6d5338; border-radius: 9px;
+    padding: 4px 9px; font-size: 11px; font-weight: 700; color: #2f2215;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.28); display: flex; align-items: center; gap: 4px;
+  }
+  .pill span.val { color: #1c6b36; font-variant-numeric: tabular-nums; font-weight: 800; }
+  .btn-pill {
+    background: #2b6e3f; color: #fff; border: 2px solid #1b4928; border-radius: 9px;
+    padding: 5px 11px; font-size: 11px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.28); transition: transform 0.1s, background 0.15s;
+  }
+  .btn-pill:active { transform: scale(0.96); }
+  .btn-gold { background: #b57b22; border-color: #7d5111; }
+  .btn-back { background: #3b4c5e; border-color: #222e3a; display: none; }
+
+  /* World Progression Bar (Concept Art Top Center Ribbon) */
+  #world-progression-bar {
+    position: fixed; top: 48px; left: 50%; transform: translateX(-50%); z-index: 22;
+    background: rgba(248, 242, 228, 0.95); border: 2px solid #6d5338; border-radius: 12px;
+    padding: 5px 12px; box-shadow: 0 5px 16px rgba(0,0,0,0.32);
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    max-width: 94vw; pointer-events: auto;
+  }
+  #world-progression-title {
+    font-size: 10px; font-weight: 800; letter-spacing: 0.8px; color: #4a3520; text-transform: uppercase;
+  }
+  .prog-track {
+    display: flex; align-items: center; gap: 6px; overflow-x: auto; max-width: 90vw; padding-bottom: 2px;
+  }
+  .prog-node {
+    display: flex; align-items: center; gap: 5px; background: #efe5cf; border: 1.5px solid #8c6e4e;
+    border-radius: 8px; padding: 3px 8px; font-size: 10px; font-weight: 700; color: #3a2918;
+    cursor: pointer; white-space: nowrap; transition: transform 0.1s, background 0.15s;
+  }
+  .prog-node.active { background: #cbe8cf; border-color: #2b6e3f; color: #164725; }
+  .prog-node.locked { background: #e6dcc8; opacity: 0.82; }
+  .prog-arrow { color: #7a5c3c; font-weight: 800; font-size: 11px; }
+
+  /* Corner Minimap Legend (Top-Left in Sector View) & Regional Map (Bottom-Right) */
+  #minimap-legend {
+    position: fixed; top: 108px; left: 10px; z-index: 20;
+    background: rgba(247, 240, 224, 0.93); border: 2px solid #6d5338; border-radius: 10px;
+    padding: 6px 9px; font-size: 10px; font-weight: 700; color: #362616;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.28); display: none; flex-direction: column; gap: 4px;
+  }
+  .legend-row { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  #regional-switcher {
+    position: fixed; bottom: 76px; right: 10px; z-index: 20;
+    background: rgba(247, 240, 224, 0.94); border: 2px solid #6d5338; border-radius: 11px;
+    padding: 6px; box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+    display: flex; flex-direction: column; gap: 4px; width: 146px;
+  }
+  #regional-switcher .reg-title {
+    font-size: 9px; font-weight: 800; text-transform: uppercase; color: #5c4328; text-align: center;
+    border-bottom: 1px solid #d5c4a3; padding-bottom: 2px;
+  }
+  .reg-btn {
+    background: #fff9ec; border: 1.5px solid #9c7c58; border-radius: 6px;
+    padding: 4px 6px; font-size: 10px; font-weight: 700; color: #2f2215;
+    cursor: pointer; text-align: left; display: flex; justify-content: space-between; align-items: center;
+  }
+  .reg-btn.current { background: #2b6e3f; color: #fff; border-color: #194726; }
+
+  /* Diegetic 3D World Hotspot Plaques (Projected over 3D buildings) */
+  #hotspot-layer {
+    position: fixed; inset: 0; pointer-events: none; z-index: 14; overflow: hidden;
+  }
+  .hotspot-plaque {
+    position: absolute; transform: translate(-50%, -100%);
+    background: rgba(250, 244, 230, 0.94); border: 2px solid #5e4429; border-radius: 8px;
+    padding: 4px 8px; font-size: 10.5px; font-weight: 800; color: #2a1d11;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.32); pointer-events: auto; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap;
+    transition: transform 0.1s;
+  }
+  .hotspot-plaque:active { transform: translate(-50%, -100%) scale(0.95); }
+  .hotspot-plaque.locked { border-color: #9e5b18; background: rgba(245, 232, 206, 0.95); }
+  .hotspot-badge {
+    background: #d98a26; color: #fff; border-radius: 4px; padding: 1px 5px; font-size: 9px; font-weight: 800;
+  }
+  .hotspot-badge.ready { background: #2b6e3f; }
+
+  /* Bottom Control Dock */
+  #hud-bottom {
+    position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 25;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 5px;
+    background: rgba(247, 240, 224, 0.95); border: 2px solid #6d5338; border-radius: 13px;
+    padding: 5px 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); max-width: 96vw;
+  }
+  .dock-btn {
+    background: #fff9ec; border: 1.5px solid #9c7c58; border-radius: 9px;
+    padding: 5px 9px; font-size: 10.5px; font-weight: 700; color: #2f2215;
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px;
+    min-width: 68px; transition: background 0.15s, transform 0.1s;
+  }
+  .dock-btn:hover { background: #efe1c4; }
+  .dock-btn:active { transform: scale(0.95); }
+  .dock-btn .ico { font-size: 14px; }
+
+  /* Tablet Virtual Analog Stick */
+  #joystick-zone {
+    position: fixed; bottom: 78px; left: 14px; width: 96px; height: 96px; z-index: 22;
+    border-radius: 50%; background: rgba(247, 240, 224, 0.35); border: 2px solid rgba(109, 83, 56, 0.65);
+    backdrop-filter: blur(3px); touch-action: none; display: flex; align-items: center; justify-content: center;
+  }
+  #joystick-knob {
+    width: 38px; height: 38px; border-radius: 50%; background: rgba(250, 244, 230, 0.94);
+    border: 2px solid #6d5338; box-shadow: 0 3px 8px rgba(0,0,0,0.35); pointer-events: none;
+  }
+
+  /* Station Action Modal */
+  #modal-backdrop {
+    position: fixed; inset: 0; background: rgba(14, 22, 16, 0.58); z-index: 45;
+    display: none; align-items: center; justify-content: center; padding: 14px;
+  }
+  #modal-card {
+    background: #fcf6e8; border: 3px solid #6d5338; border-radius: 16px;
+    width: 100%; max-width: 450px; max-height: 82vh; overflow-y: auto;
+    padding: 16px; color: #2f2215; box-shadow: 0 18px 40px rgba(0,0,0,0.55);
+  }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 2px solid #dfd0b2; padding-bottom: 8px; }
+  .modal-header h2 { font-size: 16px; color: #235832; font-weight: 800; }
+  .close-btn { background: #b84a39; color: #fff; border: none; border-radius: 7px; padding: 4px 10px; font-weight: 800; cursor: pointer; }
+  .item-row {
+    background: #fffaf0; border: 1.5px solid #cbb794; border-radius: 10px;
+    padding: 9px 11px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .item-info h4 { font-size: 12.5px; margin-bottom: 2px; color: #2a1d11; }
+  .item-info p { font-size: 11px; color: #634d36; }
+  .action-btn {
+    background: #2b6e3f; color: #fff; border: 1.5px solid #1b4928; border-radius: 7px;
+    padding: 6px 11px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  .action-btn.gold { background: #b57b22; border-color: #7d5111; }
+
+  /* Toast */
+  #toast {
+    position: fixed; top: 108px; left: 50%; transform: translateX(-50%); z-index: 50;
+    background: rgba(34, 58, 40, 0.95); border: 2px solid #8bc49a;
+    color: #f6fbf7; padding: 6px 15px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 700; opacity: 0; transition: opacity 0.25s; pointer-events: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+
+  /* Descent Intro Overlay */
+  #intro-overlay {
+    position: fixed; inset: 0; z-index: 60;
+    background: radial-gradient(circle at center, rgba(20, 34, 24, 0.52), rgba(10, 18, 12, 0.9));
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; color: #fcf6e8; padding: 20px;
+  }
+  #intro-overlay h1 { font-size: 30px; letter-spacing: 1.5px; font-weight: 800; margin-bottom: 8px; }
+  #intro-overlay p { max-width: 450px; font-size: 13px; line-height: 1.55; margin-bottom: 20px; color: #e2ede5; }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+<div id="hotspot-layer"></div>
+
+<!-- Top Resource Bar -->
+<div id="hud-top">
+  <div class="hud-group">
+    <button class="btn-pill btn-back" id="btn-back-overworld" onclick="switchView('overworld')">← Valley Overworld</button>
+    <div class="pill">🪙 Gold: <span class="val" id="res-coins">500G</span></div>
+    <div class="pill">🏦 Vault: <span class="val" id="res-bank">0G</span></div>
+    <div class="pill">☕ Beans: <span class="val" id="res-beans">8</span></div>
+    <div class="pill">🥛 Milk: <span class="val" id="res-milk">5</span></div>
+    <div class="pill">🧶 Wool/Eggs: <span class="val" id="res-eggs">5</span></div>
+    <div class="pill">💐 Florals: <span class="val" id="res-bouquets">0</span></div>
+    <div class="pill">⚙️ Parts: <span class="val" id="res-parts">0</span></div>
+    <div class="pill">🚀 Fuel: <span class="val" id="res-fuel">0</span></div>
+  </div>
+  <div class="hud-group">
+    <button class="btn-pill btn-gold" onclick="downloadStandalone()">⬇️ Download HTML5</button>
+  </div>
+</div>
+
+<!-- Concept-Art Top World Progression Ribbon -->
+<div id="world-progression-bar">
+  <div id="world-progression-title">WORLD PROGRESSION — VALLEY OVERWORLD</div>
+  <div class="prog-track" id="prog-track"></div>
+</div>
+
+<!-- Top-Left Map UI Legend (Visible inside Detailed World View) -->
+<div id="minimap-legend">
+  <div style="font-weight:800; border-bottom:1px solid #cbb794; padding-bottom:2px;">MAP UI LEGEND</div>
+  <div class="legend-row"><span class="dot" style="background:#2b6e3f;"></span> Active Station (Tap)</div>
+  <div class="legend-row"><span class="dot" style="background:#d98a26;"></span> Unlockable Zone</div>
+  <div class="legend-row"><span class="dot" style="background:#4b89b8;"></span> Processing & Rail</div>
+</div>
+
+<!-- Bottom-Right Regional World Switcher -->
+<div id="regional-switcher">
+  <div class="reg-title">Wonder Worlds Map</div>
+  <button class="reg-btn current" id="reg-overworld" onclick="switchView('overworld')">🗺️ Valley Overworld <span>●</span></button>
+  <button class="reg-btn" id="reg-cafe" onclick="switchView('cafe')">☕ W1: Cafe & Farm <span>➔</span></button>
+  <button class="reg-btn" id="reg-floral" onclick="switchView('floral')">🌷 W2: Floral Fields <span id="badge-floral">🔒</span></button>
+  <button class="reg-btn" id="reg-workshop" onclick="switchView('workshop')">⚙️ W3: Workshop <span id="badge-workshop">🔒</span></button>
+  <button class="reg-btn" id="reg-spaceport" onclick="switchView('spaceport')">✈️ W4: Airfield <span id="badge-spaceport">🔒</span></button>
+</div>
+
+<div id="toast">Welcome to Wonder Worlds!</div>
+<div id="joystick-zone"><div id="joystick-knob"></div></div>
+
+<!-- Bottom Quick Dock -->
+<div id="hud-bottom">
+  <button class="dock-btn" onclick="switchView('cafe')"><span class="ico">☕</span>W1: Cafe Hub</button>
+  <button class="dock-btn" onclick="switchView('floral')"><span class="ico">🌷</span>W2: Florals</button>
+  <button class="dock-btn" onclick="switchView('workshop')"><span class="ico">⚙️</span>W3: Workshop</button>
+  <button class="dock-btn" onclick="switchView('spaceport')"><span class="ico">✈️</span>W4: Airfield</button>
+  <button class="dock-btn" onclick="openBankModal()"><span class="ico">🏦</span>Valley Bank</button>
+  <button class="dock-btn" onclick="focusCamera()"><span class="ico">🎯</span>Center Cam</button>
+</div>
+
+<!-- Station / Unlock Modal -->
+<div id="modal-backdrop" onclick="if(event.target===this) closeModal()">
+  <div id="modal-card">
+    <div class="modal-header">
+      <h2 id="modal-title">Station</h2>
+      <button class="close-btn" onclick="closeModal()">✕</button>
+    </div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<!-- Landing Intro Overlay -->
+<div id="intro-overlay">
+  <h1>WONDER WORLDS</h1>
+  <p>Explore the sunlit green valley or click any world directly to enter its detailed isometric district—complete with the <b>Daily Grind Cafe</b>, <b>Specialty Brew Bar</b>, <b>Bakery Corner</b>, <b>Processing District</b>, <b>Animal Partnerships</b>, and perimeter freight train.</p>
+  <button class="btn-pill" style="font-size:15px; padding:12px 28px;" onclick="startLanding()">🚀 Touch Down in Valley</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ==================== PERSISTENT GAME STATE ====================
+const DEFAULT_STATE = {
+  coins: 650,
+  bank: 0,
+  bankRate: 0.05,
+  beans: 10,
+  milk: 6,
+  eggs: 6,
+  bouquets: 2,
+  parts: 0,
+  fuel: 0,
+  cafeLevel: 1,
+  // World 1 Sub-Stations matching concept art diagram
+  w1Stations: {
+    mainCafe: { name: "Central Hub: The Daily Grind Cafe", unlocked: true, cost: 0, level: 1 },
+    specialtyBrew: { name: "Specialty Brew Bar (Syphon & V60)", unlocked: false, cost: 250, level: 0 },
+    bakeryCorner: { name: "Bakery Corner (Pastries & Cakes)", unlocked: false, cost: 350, level: 0 },
+    beanPlantation: { name: "Mountain Bean Plantation & Silos", unlocked: true, cost: 0, level: 1 },
+    milkEggProc: { name: "Milk & Egg Processing Plant", unlocked: false, cost: 500, level: 0 },
+    floralDistillery: { name: "Floral Essence Distillery", unlocked: false, cost: 500, level: 0 },
+    animalZone: { name: "Farming & Animal Zone (Cows/Sheep/Hens)", unlocked: true, cost: 0, level: 1 },
+    giftShop: { name: "Gift Shop & Gift Box Assembly", unlocked: false, cost: 600, level: 0 }
+  },
+  // Outer Worlds
+  worlds: {
+    floral: { name: "World 2: The Floral Fields", unlocked: false, cost: 400, level: 0 },
+    workshop: { name: "World 3: Gearhead Workshop", unlocked: false, cost: 850, level: 0 },
+    spaceport: { name: "World 4: Valley Airfield & Spaceport", unlocked: false, cost: 1600, level: 0 }
+  }
+};
+
+let state = JSON.parse(localStorage.getItem('wonder_worlds_real_v2') || 'null') || JSON.parse(JSON.stringify(DEFAULT_STATE));
+function saveState() { localStorage.setItem('wonder_worlds_real_v2', JSON.stringify(state)); }
+
+let currentView = 'overworld'; // 'overworld' | 'cafe' | 'floral' | 'workshop' | 'spaceport'
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.opacity = '1';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2400);
+}
+
+function updateHUD() {
+  document.getElementById('res-coins').textContent = Math.floor(state.coins) + 'G';
+  document.getElementById('res-bank').textContent = Math.floor(state.bank) + 'G';
+  document.getElementById('res-beans').textContent = Math.floor(state.beans);
+  document.getElementById('res-milk').textContent = Math.floor(state.milk);
+  document.getElementById('res-eggs').textContent = Math.floor(state.eggs);
+  document.getElementById('res-bouquets').textContent = Math.floor(state.bouquets);
+  document.getElementById('res-parts').textContent = Math.floor(state.parts);
+  document.getElementById('res-fuel').textContent = Math.floor(state.fuel);
+
+  document.getElementById('badge-floral').textContent = state.worlds.floral.unlocked ? '✅' : '🔒';
+  document.getElementById('badge-workshop').textContent = state.worlds.workshop.unlocked ? '✅' : '🔒';
+  document.getElementById('badge-spaceport').textContent = state.worlds.spaceport.unlocked ? '✅' : '🔒';
+
+  renderProgressionRibbon();
+}
+
+function renderProgressionRibbon() {
+  const titleEl = document.getElementById('world-progression-title');
+  const trackEl = document.getElementById('prog-track');
+  trackEl.innerHTML = '';
+
+  let nodes = [];
+  if (currentView === 'overworld') {
+    titleEl.textContent = "WORLD PROGRESSION — EMERALD VALLEY OVERWORLD";
+    nodes = [
+      { label: `☕ Central Cafe Lvl ${state.cafeLevel}`, active: true, fn: () => switchView('cafe') },
+      { label: state.worlds.floral.unlocked ? "🌷 Floral Fields Unlocked" : `🔒 Floral Fields (${state.worlds.floral.cost}G)`, active: state.worlds.floral.unlocked, fn: () => switchView('floral') },
+      { label: state.worlds.workshop.unlocked ? "⚙️ Workshop Unlocked" : `🔒 Workshop (${state.worlds.workshop.cost}G)`, active: state.worlds.workshop.unlocked, fn: () => switchView('workshop') },
+      { label: state.worlds.spaceport.unlocked ? "✈️ Airfield Unlocked" : `🔒 Airfield (${state.worlds.spaceport.cost}G)`, active: state.worlds.spaceport.unlocked, fn: () => switchView('spaceport') }
+    ];
+  } else if (currentView === 'cafe') {
+    titleEl.textContent = "WORLD 1 PROGRESSION — THE DAILY GRIND CAFE & FARMING CENTER";
+    const s = state.w1Stations;
+    nodes = [
+      { label: `☕ Central Cafe Lvl ${s.mainCafe.level}`, active: true, fn: () => triggerStation('cafe', 'mainCafe') },
+      { label: s.specialtyBrew.unlocked ? "⚗️ Brew Bar Unlocked" : "🔒 Brew Bar (250G)", active: s.specialtyBrew.unlocked, fn: () => triggerStation('cafe', 'specialtyBrew') },
+      { label: s.bakeryCorner.unlocked ? "🥐 Bakery Unlocked" : "🔒 Bakery (350G)", active: s.bakeryCorner.unlocked, fn: () => triggerStation('cafe', 'bakeryCorner') },
+      { label: s.milkEggProc.unlocked ? "🥛 Milk & Egg Plant" : "🔒 Processing (500G)", active: s.milkEggProc.unlocked, fn: () => triggerStation('cafe', 'milkEggProc') },
+      { label: s.giftShop.unlocked ? "🎁 Gift Assembly" : "🔒 Gift Shop (600G)", active: s.giftShop.unlocked, fn: () => triggerStation('cafe', 'giftShop') }
+    ];
+  } else if (currentView === 'floral') {
+    titleEl.textContent = "WORLD 2 PROGRESSION — THE FLORAL FIELDS & ESSENCE DISTILLERY";
+    nodes = [
+      { label: "🌷 Tulip & Rose Plots", active: true, fn: () => harvestFloralWorld() },
+      { label: "💐 Bouquet Crafting Station", active: true, fn: () => craftBouquet() },
+      { label: "🧪 Floral Syrup Distillery", active: true, fn: () => distillEssence() }
+    ];
+  } else if (currentView === 'workshop') {
+    titleEl.textContent = "WORLD 3 PROGRESSION — GEARHEAD MECHANICAL WORKSHOP";
+    nodes = [
+      { label: "🔧 Engine & Parts Bay", active: true, fn: () => buildParts() },
+      { label: "🚜 Farm Tractor Garage", active: true, fn: () => buildParts() },
+      { label: "🚂 Freight Rail Maintenance", active: true, fn: () => buildParts() }
+    ];
+  } else if (currentView === 'spaceport') {
+    titleEl.textContent = "WORLD 4 PROGRESSION — VALLEY AIRFIELD & SPACEPORT";
+    nodes = [
+      { label: "⛽ Bio-Fuel Silos", active: true, fn: () => refineFuel() },
+      { label: "🛩️ Hangar & Cargo Aircraft", active: true, fn: () => dispatchFlight() },
+      { label: "🚀 Orbital Launchpad", active: true, fn: () => dispatchFlight() }
+    ];
+  }
+
+  nodes.forEach((n, i) => {
+    const btn = document.createElement('div');
+    btn.className = `prog-node ${n.active ? 'active' : 'locked'}`;
+    btn.textContent = n.label;
+    btn.onclick = n.fn;
+    trackEl.appendChild(btn);
+    if (i < nodes.length - 1) {
+      const arr = document.createElement('span');
+      arr.className = 'prog-arrow';
+      arr.textContent = '➔';
+      trackEl.appendChild(arr);
+    }
+  });
+}
+
+// ==================== PROCEDURAL PBR TEXTURES ====================
+function makeCanvasTex(w, h, drawFn, rx = 1, ry = 1) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  drawFn(c.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(rx, ry);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+const grassTex = makeCanvasTex(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = '#486e35';
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 16000; i++) {
+    const g = 88 + Math.floor(Math.random() * 48);
+    const r = 54 + Math.floor(Math.random() * 28);
+    const b = 36 + Math.floor(Math.random() * 22);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(Math.random() * w, Math.random() * h, 2, 4);
+  }
+}, 26, 26);
+
+const gravelTex = makeCanvasTex(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#8b8376';
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 4000; i++) {
+    const v = 110 + Math.floor(Math.random() * 55);
+    ctx.fillStyle = `rgb(${v},${v - 5},${v - 12})`;
+    ctx.beginPath();
+    ctx.arc(Math.random() * w, Math.random() * h, 1.5 + Math.random() * 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}, 4, 16);
+
+const timberTex = makeCanvasTex(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#6b4a2e';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#472f1b';
+  ctx.lineWidth = 2;
+  for (let y = 0; y < h; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+}, 2, 2);
+
+const slateRoofTex = makeCanvasTex(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#3f4750';
+  ctx.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 14) {
+    for (let x = 0; x < w; x += 24) {
+      const s = 54 + Math.floor(Math.random() * 22);
+      ctx.fillStyle = `rgb(${s},${s + 5},${s + 11})`;
+      ctx.fillRect(x + ((y / 14) % 2) * 12, y, 22, 12);
+    }
+  }
+}, 3, 3);
+
+// ==================== THREE.JS SCENE SETUP ====================
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x93c2de);
+scene.fog = new THREE.FogExp2(0xa3cbe2, 0.0058);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 450);
+let camYaw = 0.65, camPitch = 0.58, camDist = 26;
+let landingAnim = false, landingProgress = 0;
+
+const hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0x3f5732, 0.85);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff3db, 1.3);
+sunLight.position.set(45, 65, 35);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+const d = 64;
+sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+scene.add(sunLight);
+
+// Materials
+const matGrass = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.9 });
+const matPath = new THREE.MeshStandardMaterial({ map: gravelTex, roughness: 0.86 });
+const matTimber = new THREE.MeshStandardMaterial({ map: timberTex, roughness: 0.76 });
+const matSlate = new THREE.MeshStandardMaterial({ map: slateRoofTex, roughness: 0.65, metalness: 0.15 });
+const matPlaster = new THREE.MeshStandardMaterial({ color: 0xebe3d5, roughness: 0.8 });
+const matConcrete = new THREE.MeshStandardMaterial({ color: 0x94999e, roughness: 0.84 });
+const matSteel = new THREE.MeshStandardMaterial({ color: 0x5c6773, roughness: 0.38, metalness: 0.68 });
+const matGlass = new THREE.MeshStandardMaterial({ color: 0x2e5366, roughness: 0.14, metalness: 0.85 });
+const matCopper = new THREE.MeshStandardMaterial({ color: 0xa8683a, roughness: 0.35, metalness: 0.72 });
+const matSoil = new THREE.MeshStandardMaterial({ color: 0x453325, roughness: 0.95 });
+const matFoliage = new THREE.MeshStandardMaterial({ color: 0x355c2a, roughness: 0.86 });
+const matWater = new THREE.MeshStandardMaterial({ color: 0x4a8cb8, roughness: 0.2, metalness: 0.6 });
+const matTulip = new THREE.MeshStandardMaterial({ color: 0xd94e67, roughness: 0.7 });
+const matRose = new THREE.MeshStandardMaterial({ color: 0xb8293d, roughness: 0.7 });
+const matLavender = new THREE.MeshStandardMaterial({ color: 0x7c5ca8, roughness: 0.75 });
+
+// World Containers (Overworld vs Detailed Isometric Sector Worlds)
+const overworldGroup = new THREE.Group();
+const sectorGroup = new THREE.Group();
+scene.add(overworldGroup);
+scene.add(sectorGroup);
+
+let activeHotspots = []; // { pos: THREE.Vector3, title, badge, locked, onClick }
+const clickTargets = [];
+
+function createBuilding(parent, x, z, w, h, d, wallMat, roofMat, opts = {}) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.3, d + 0.3), matConcrete);
+  plinth.position.y = 0.15;
+  plinth.receiveShadow = true;
+  g.add(plinth);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+  body.position.y = 0.3 + h / 2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+
+  if (!opts.noGlass) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.68, h * 0.44, d + 0.06), matGlass);
+    win.position.y = 0.3 + h * 0.48;
+    g.add(win);
+  }
+
+  if (opts.flatRoof) {
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.35, d + 0.35), roofMat);
+    roof.position.y = 0.3 + h + 0.17;
+    roof.castShadow = true;
+    g.add(roof);
+  } else {
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, h * 0.56, 4), roofMat);
+    roof.position.y = 0.3 + h + h * 0.28;
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+    g.add(roof);
+  }
+
+  parent.add(g);
+  if (opts.onClick) {
+    body.userData = { onClick: opts.onClick };
+    clickTargets.push(body);
+  }
+  return g;
+}
+
+function createRoad(parent, x1, z1, x2, z2, width = 2.6) {
+  const dx = x2 - x1, dz = z2 - z1;
+  const len = Math.hypot(dx, dz);
+  const road = new THREE.Mesh(new THREE.BoxGeometry(width, 0.06, len), matPath);
+  road.position.set((x1 + x2) / 2, 0.03, (z1 + z2) / 2);
+  road.rotation.y = Math.atan2(dx, dz);
+  road.receiveShadow = true;
+  parent.add(road);
+}
+
+function createTree(parent, x, z, scale = 1) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.26 * scale, 2.0 * scale, 8), matTimber);
+  trunk.position.y = 1.0 * scale;
+  trunk.castShadow = true;
+  g.add(trunk);
+  const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45 * scale, 1), matFoliage);
+  crown.position.y = 2.7 * scale;
+  crown.castShadow = true;
+  g.add(crown);
+  parent.add(g);
+}
+
+// ==================== BUILD VALLEY OVERWORLD ====================
+const overworldGround = new THREE.Mesh(new THREE.CircleGeometry(105, 96), matGrass);
+overworldGround.rotation.x = -Math.PI / 2;
+overworldGround.receiveShadow = true;
+overworldGroup.add(overworldGround);
+
+// Distant Valley Hills
+for (let i = 0; i < 36; i++) {
+  const ang = (i / 36) * Math.PI * 2;
+  const r = 92 + (i % 5) * 4;
+  const h = 14 + (i % 4) * 6;
+  const hill = new THREE.Mesh(new THREE.ConeGeometry(18 + (i % 3) * 5, h, 12), matFoliage);
+  hill.position.set(Math.cos(ang) * r, h * 0.45, Math.sin(ang) * r);
+  overworldGroup.add(hill);
+}
+
+[[-14, -14], [-18, -10], [-12, 16], [4, -18], [16, -24], [34, -12], [35, 14], [12, 32], [-22, 26], [-36, -16]].forEach(([tx, tz], i) => {
+  createTree(overworldGroup, tx, tz, 0.9 + (i % 3) * 0.25);
+});
+
+// Overworld 4 Worlds + Roads + Perimeter Train
+createBuilding(overworldGroup, 0, 0, 7.0, 3.6, 5.8, matPlaster, matSlate, { onClick: () => switchView('cafe') });
+createBuilding(overworldGroup, -8.5, -2.5, 4.4, 3.2, 4.0, matConcrete, matCopper, { onClick: () => openBankModal() });
+createRoad(overworldGroup, 0, 0, 11.5, 10.5, 2.8);
+createBuilding(overworldGroup, 11.5, 10.5, 5.4, 3.1, 4.6, matPlaster, matTimber, { onClick: () => switchView('cafe') });
+
+createRoad(overworldGroup, 11.5, 10.5, 27, -22, 2.4);
+createBuilding(overworldGroup, 27, -22, 6.2, 3.2, 5.2, matPlaster, matTulip, { onClick: () => switchView('floral') });
+
+createRoad(overworldGroup, 11.5, 10.5, 27, 27, 2.4);
+createBuilding(overworldGroup, 27, 27, 6.8, 3.8, 5.6, matSteel, matSlate, { onClick: () => switchView('workshop') });
+
+createRoad(overworldGroup, 0, 0, -29, 4, 2.6);
+createBuilding(overworldGroup, -29, 4, 7.8, 4.4, 6.4, matConcrete, matSteel, { onClick: () => switchView('spaceport') });
+
+// Perimeter Rail Loop in Overworld
+const TRACK_RADIUS = 46;
+const ballastRing = new THREE.Mesh(new THREE.RingGeometry(TRACK_RADIUS - 1.3, TRACK_RADIUS + 1.3, 96), matPath);
+ballastRing.rotation.x = -Math.PI / 2; ballastRing.position.y = 0.04;
+overworldGroup.add(ballastRing);
+
+const railRing = new THREE.Mesh(new THREE.RingGeometry(TRACK_RADIUS - 0.55, TRACK_RADIUS + 0.55, 96), matSteel);
+railRing.rotation.x = -Math.PI / 2; railRing.position.y = 0.09;
+overworldGroup.add(railRing);
+
+const trainGroup = new THREE.Group();
+const locoBody = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.65, 3.8), new THREE.MeshStandardMaterial({ color: 0x263849, roughness: 0.45, metalness: 0.55 }));
+locoBody.position.y = 0.95; locoBody.castShadow = true;
+const freightCar = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.45, 3.4), matCopper);
+freightCar.position.set(0, 0.85, -4.0); freightCar.castShadow = true;
+trainGroup.add(locoBody, freightCar);
+overworldGroup.add(trainGroup);
+let trainAngle = 0;
+
+// Overworld 3D Character
+const player = new THREE.Group();
+const legMat = new THREE.MeshStandardMaterial({ color: 0x273444 });
+const jacketMat = new THREE.MeshStandardMaterial({ color: 0x2b6e3f });
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a78b });
+const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.9, 12), legMat); leftLeg.position.set(-0.18, 0.45, 0);
+const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.9, 12), legMat); rightLeg.position.set(0.18, 0.45, 0);
+const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.95, 14), jacketMat); torso.position.y = 1.35;
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 20), skinMat); head.position.y = 2.05;
+player.add(leftLeg, rightLeg, torso, head);
+player.position.set(0, 0, 5.2);
+overworldGroup.add(player);
+
+// ==================== BUILD DETAILED ISOMETRIC SECTOR VIEWS (CONCEPT ART LAYOUT) ====================
+const animatedSectorAnimals = [];
+
+function clearSectorScene() {
+  while (sectorGroup.children.length > 0) sectorGroup.remove(sectorGroup.children[0]);
+  clickTargets.length = 0;
+  activeHotspots = [];
+  animatedSectorAnimals.length = 0;
+  // Re-register overworld click targets when in overworld
+  if (currentView === 'overworld') {
+    overworldGroup.traverse(obj => {
+      if (obj.userData && obj.userData.onClick) clickTargets.push(obj);
+    });
+  }
+}
+
+function buildDetailedSector(viewKey) {
+  clearSectorScene();
+  if (viewKey === 'overworld') {
+    overworldGroup.visible = true;
+    sectorGroup.visible = false;
+    activeHotspots = [
+      { pos: new THREE.Vector3(0, 5.6, 0), title: "World 1: The Daily Grind Cafe & Farm", badge: "ENTER HUB", ready: true, onClick: () => switchView('cafe') },
+      { pos: new THREE.Vector3(27, 5.2, -22), title: "World 2: The Floral Fields", badge: state.worlds.floral.unlocked ? "ENTER" : `🔒 ${state.worlds.floral.cost}G`, ready: state.worlds.floral.unlocked, onClick: () => switchView('floral') },
+      { pos: new THREE.Vector3(27, 5.8, 27), title: "World 3: Gearhead Workshop", badge: state.worlds.workshop.unlocked ? "ENTER" : `🔒 ${state.worlds.workshop.cost}G`, ready: state.worlds.workshop.unlocked, onClick: () => switchView('workshop') },
+      { pos: new THREE.Vector3(-29, 6.4, 4), title: "World 4: Valley Airfield & Spaceport", badge: state.worlds.spaceport.unlocked ? "ENTER" : `🔒 ${state.worlds.spaceport.cost}G`, ready: state.worlds.spaceport.unlocked, onClick: () => switchView('spaceport') }
+    ];
+    return;
+  }
+
+  overworldGroup.visible = false;
+  sectorGroup.visible = true;
+
+  // Lush Green Isometric Estate Lawn + Scenic Border Trees + River/Mountains
+  const lawn = new THREE.Mesh(new THREE.BoxGeometry(58, 0.4, 48), matGrass);
+  lawn.position.y = -0.2;
+  lawn.receiveShadow = true;
+  sectorGroup.add(lawn);
+
+  // Scenic Perimeter Trees & Mountain Corners (matching concept art)
+  for (let i = -24; i <= 24; i += 6) {
+    createTree(sectorGroup, i, -21, 1.1);
+    createTree(sectorGroup, 26, i * 0.75, 1.05);
+  }
+  // Mountain peaks in upper corners
+  [[-24, -20], [-20, 19], [24, -20]].forEach(([mx, mz]) => {
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(5.5, 9.5, 7), matConcrete);
+    peak.position.set(mx, 4.7, mz);
+    sectorGroup.add(peak);
+  });
+
+  if (viewKey === 'cafe') {
+    // 1. CENTRAL HUB: THE DAILY GRIND CAFE (Center)
+    createRoad(sectorGroup, 0, 22, 0, 4, 3.4);
+    createRoad(sectorGroup, -14, 0, 14, 0, 3.0);
+    createRoad(sectorGroup, 0, 0, 0, -11, 2.8);
+
+    createBuilding(sectorGroup, 0, 0, 8.2, 4.2, 6.6, matPlaster, matSlate, { onClick: () => triggerStation('cafe', 'mainCafe') });
+    activeHotspots.push({
+      pos: new THREE.Vector3(0, 6.2, 0),
+      title: `Central Hub: The Daily Grind Cafe (Lvl ${state.w1Stations.mainCafe.level})`,
+      badge: "BREW +25G", ready: true,
+      onClick: () => triggerStation('cafe', 'mainCafe')
+    });
+
+    // 2. RIVER + SPECIALTY BREW BAR & BAKERY CORNER (Left Wing, matching concept art)
+    const river = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.12, 34), matWater);
+    river.position.set(-24, 0.05, -5);
+    river.rotation.y = 0.35;
+    sectorGroup.add(river);
+
+    const sBrew = state.w1Stations.specialtyBrew;
+    createBuilding(sectorGroup, -16, -4, 4.6, 3.0, 4.2, matTimber, matSlate, { onClick: () => triggerStation('cafe', 'specialtyBrew') });
+    activeHotspots.push({
+      pos: new THREE.Vector3(-16, 4.6, -4),
+      title: "Specialty Brew Bar (Syphon & V60)",
+      badge: sBrew.unlocked ? `LVL ${sBrew.level} • SERVE` : `🔒 ${sBrew.cost}G`,
+      ready: sBrew.unlocked,
+      onClick: () => triggerStation('cafe', 'specialtyBrew')
+    });
+
+    const sBake = state.w1Stations.bakeryCorner;
+    createBuilding(sectorGroup, -10, -7.5, 4.4, 3.0, 4.0, matPlaster, matCopper, { onClick: () => triggerStation('cafe', 'bakeryCorner') });
+    activeHotspots.push({
+      pos: new THREE.Vector3(-10, 4.6, -7.5),
+      title: "Bakery Corner (Pastries & Cakes)",
+      badge: sBake.unlocked ? `LVL ${sBake.level} • BAKE` : `🔒 ${sBake.cost}G`,
+      ready: sBake.unlocked,
+      onClick: () => triggerStation('cafe', 'bakeryCorner')
+    });
+
+    // 3. BEAN DRYING & STORAGE SILOS + MOUNTAIN BEAN PLANTATION (Bottom-Left)
+    createBuilding(sectorGroup, -13, 6, 4.2, 3.2, 3.6, matTimber, matSteel, { flatRoof: true, onClick: () => triggerStation('cafe', 'beanPlantation') });
+    [-10.2, -8.8].forEach(sx => {
+      const silo = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 4.6, 16), matSteel);
+      silo.position.set(sx, 2.3, 6); silo.castShadow = true;
+      sectorGroup.add(silo);
+    });
+    for (let r = 0; r < 3; r++) {
+      const row = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.35, 1.2), matFoliage);
+      row.position.set(-14, 0.18, 13 + r * 2.2);
+      sectorGroup.add(row);
+    }
+    activeHotspots.push({
+      pos: new THREE.Vector3(-12, 4.8, 9),
+      title: "Mountain Bean Plantation & Silos",
+      badge: "HARVEST BEANS", ready: true,
+      onClick: () => triggerStation('cafe', 'beanPlantation')
+    });
+
+    // 4. PROCESSING DISTRICT: MILK & EGG PROCESSING + FLORAL DISTILLERY (Top Center)
+    const sMilk = state.w1Stations.milkEggProc;
+    createBuilding(sectorGroup, -3.5, -13.5, 5.2, 3.4, 4.2, matConcrete, matSteel, { flatRoof: true, onClick: () => triggerStation('cafe', 'milkEggProc') });
+    activeHotspots.push({
+      pos: new THREE.Vector3(-3.5, 4.8, -13.5),
+      title: "Milk & Egg Processing",
+      badge: sMilk.unlocked ? `LVL ${sMilk.level} • PROCESS` : `🔒 ${sMilk.cost}G`,
+      ready: sMilk.unlocked,
+      onClick: () => triggerStation('cafe', 'milkEggProc')
+    });
+
+    const sDist = state.w1Stations.floralDistillery;
+    createBuilding(sectorGroup, 4.2, -13.5, 5.2, 3.4, 4.2, matPlaster, matCopper, { flatRoof: true, onClick: () => triggerStation('cafe', 'floralDistillery') });
+    activeHotspots.push({
+      pos: new THREE.Vector3(4.2, 4.8, -13.5),
+      title: "Floral Essence Distillery",
+      badge: sDist.unlocked ? `LVL ${sDist.level} • DISTILL` : `🔒 ${sDist.cost}G`,
+      ready: sDist.unlocked,
+      onClick: () => triggerStation('cafe', 'floralDistillery')
+    });
+
+    // 5. GIFT SHOP & GIFT BOX ASSEMBLY (Top-Right)
+    const sGift = state.w1Stations.giftShop;
+    createBuilding(sectorGroup, 14, -12, 6.2, 3.6, 4.8, matPlaster, matSlate, { onClick: () => triggerStation('cafe', 'giftShop') });
+    activeHotspots.push({
+      pos: new THREE.Vector3(14, 5.4, -12),
+      title: "Gift Shop & Gift Box Assembly",
+      badge: sGift.unlocked ? `LVL ${sGift.level} • PACK BOX` : `🔒 ${sGift.cost}G`,
+      ready: sGift.unlocked,
+      onClick: () => triggerStation('cafe', 'giftShop')
+    });
+
+    // 6. FARMING & ANIMAL ZONE + FLOWER & HERB GARDEN + FARM VEHICLE GARAGE (Right Wing)
+    const paddock = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.14, 6.8), matSoil);
+    paddock.position.set(14, 0.07, -2);
+    sectorGroup.add(paddock);
+
+    // Animated Cows, Sheep & Chickens in Fenced Enclosure
+    [
+      [11.5, -3.2, 0xffffff, 1.0],
+      [14.2, -2.5, 0x3b2c20, 1.0],
+      [16.5, -3.5, 0xf2efe9, 0.75],
+      [12.5, -0.5, 0xf2efe9, 0.75],
+      [15.8, -0.4, 0xe8b84b, 0.45]
+    ].forEach(([ax, az, col, sc], i) => {
+      const animal = new THREE.Mesh(new THREE.BoxGeometry(0.9 * sc, 0.7 * sc, 1.3 * sc), new THREE.MeshStandardMaterial({ color: col }));
+      animal.position.set(ax, 0.14 + 0.35 * sc, az);
+      animal.castShadow = true;
+      sectorGroup.add(animal);
+      animatedSectorAnimals.push({ mesh: animal, baseX: ax, phase: i * 1.4 });
+    });
+
+    activeHotspots.push({
+      pos: new THREE.Vector3(14, 3.2, -2),
+      title: "Farming & Animal Zone (Milk • Wool • Eggs)",
+      badge: "COLLECT PRODUCE", ready: true,
+      onClick: () => triggerStation('cafe', 'animalZone')
+    });
+
+    // Flower & Herb Farm Plots + Farm Vehicle Garage (Bottom-Right)
+    [[11, 6, matTulip], [14.5, 6, matRose], [18, 6, matLavender]].forEach(([fx, fz, fMat]) => {
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.25, 4.4), fMat);
+      bed.position.set(fx, 0.13, fz);
+      sectorGroup.add(bed);
+    });
+    createBuilding(sectorGroup, 15, 14, 5.2, 3.0, 4.2, matTimber, matSlate, { onClick: () => switchView('floral') });
+    activeHotspots.push({
+      pos: new THREE.Vector3(14.5, 3.6, 8),
+      title: "Flower & Herb Farm ➔ World 2 Pathway",
+      badge: state.worlds.floral.unlocked ? "OPEN WORLD 2" : `🔒 UNLOCK W2 (${state.worlds.floral.cost}G)`,
+      ready: state.worlds.floral.unlocked,
+      onClick: () => switchView('floral')
+    });
+
+  } else if (viewKey === 'floral') {
+    // WORLD 2: THE FLORAL FIELDS DETAILED VIEW
+    createBuilding(sectorGroup, 0, -8, 7.6, 3.8, 5.6, matPlaster, matTulip, { onClick: () => craftBouquet() });
+    createBuilding(sectorGroup, -12, -6, 5.4, 3.2, 4.4, matGlass, matSteel, { flatRoof: true, onClick: () => distillEssence() });
+    for (let c = -12; c <= 12; c += 4.8) {
+      const matB = c < -2 ? matTulip : (c < 5 ? matRose : matLavender);
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.3, 10), matB);
+      bed.position.set(c, 0.15, 5);
+      sectorGroup.add(bed);
+    }
+    activeHotspots.push(
+      { pos: new THREE.Vector3(0, 5.6, -8), title: "Bouquet Crafting & Display Pavilion", badge: "CRAFT BOUQUET (+75G)", ready: true, onClick: () => craftBouquet() },
+      { pos: new THREE.Vector3(-12, 4.8, -6), title: "Glasshouse & Floral Distillery", badge: "DISTILL SYRUP (+90G)", ready: true, onClick: () => distillEssence() },
+      { pos: new THREE.Vector3(4, 2.5, 5), title: "Tulip, Rose & Lavender Fields", badge: "HARVEST BLOOMS", ready: true, onClick: () => harvestFloralWorld() }
+    );
+
+  } else if (viewKey === 'workshop') {
+    // WORLD 3: GEARHEAD MECHANICAL WORKSHOP DETAILED VIEW
+    createBuilding(sectorGroup, -4, -6, 9.0, 4.4, 6.4, matSteel, matSlate, { onClick: () => buildParts() });
+    createBuilding(sectorGroup, 10, -4, 5.6, 3.4, 4.8, matTimber, matCopper, { onClick: () => buildParts() });
+    const yard = new THREE.Mesh(new THREE.BoxGeometry(14, 0.12, 9), matPath);
+    yard.position.set(0, 0.06, 6);
+    sectorGroup.add(yard);
+    activeHotspots.push(
+      { pos: new THREE.Vector3(-4, 6.2, -6), title: "Main Vehicle Assembly & Engine Bay", badge: "ASSEMBLE PARTS (+130G)", ready: true, onClick: () => buildParts() },
+      { pos: new THREE.Vector3(10, 5.0, -4), title: "Tractor & Freight Locomotive Depot", badge: "UPGRADE FLEET", ready: true, onClick: () => buildParts() }
+    );
+
+  } else if (viewKey === 'spaceport') {
+    // WORLD 4: VALLEY AIRFIELD & SPACEPORT DETAILED VIEW
+    createBuilding(sectorGroup, -8, -6, 9.5, 4.8, 7.0, matConcrete, matSteel, { onClick: () => dispatchFlight() });
+    createBuilding(sectorGroup, 6, -8, 3.4, 6.8, 3.4, matPlaster, matGlass, { flatRoof: true, onClick: () => dispatchFlight() });
+    [-14, -11.5].forEach(sx => {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 4.8, 18), matSteel);
+      tank.position.set(sx, 2.4, 4);
+      sectorGroup.add(tank);
+    });
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(28, 0.1, 4.5), new THREE.MeshStandardMaterial({ color: 0x262a2e }));
+    strip.position.set(2, 0.05, 8);
+    sectorGroup.add(strip);
+    activeHotspots.push(
+      { pos: new THREE.Vector3(-8, 6.6, -6), title: "Aerospace Hangar & Cargo Aircraft", badge: "DISPATCH FLIGHT (+220G)", ready: true, onClick: () => dispatchFlight() },
+      { pos: new THREE.Vector3(-12.5, 5.6, 4), title: "Bio-Kerosene & Hydrogen Silos", badge: "REFINE FUEL", ready: true, onClick: () => refineFuel() },
+      { pos: new THREE.Vector3(6, 8.2, -8), title: "Valley Air Traffic Control Tower", badge: "MISSION CONTROL", ready: true, onClick: () => dispatchFlight() }
+    );
+  }
+}
+
+// ==================== SWITCH BETWEEN OVERWORLD & DETAILED WORLD ====================
+function switchView(target) {
+  if (target !== 'overworld' && target !== 'cafe') {
+    const w = state.worlds[target];
+    if (!w.unlocked) {
+      openUnlockWorldModal(target);
+      return;
+    }
+  }
+  currentView = target;
+  document.getElementById('btn-back-overworld').style.display = target === 'overworld' ? 'none' : 'inline-block';
+  document.getElementById('minimap-legend').style.display = target === 'overworld' ? 'none' : 'flex';
+  document.getElementById('joystick-zone').style.display = target === 'overworld' ? 'flex' : 'none';
+
+  document.querySelectorAll('.reg-btn').forEach(b => b.classList.remove('current'));
+  const activeBtn = document.getElementById('reg-' + target);
+  if (activeBtn) activeBtn.classList.add('current');
+
+  camYaw = 0.65;
+  camPitch = target === 'overworld' ? 0.56 : 0.64;
+  camDist = target === 'overworld' ? 26 : 31;
+
+  buildDetailedSector(target);
+  updateHUD();
+}
+
+// ==================== STATION ACTIONS & MODALS ====================
+function triggerStation(worldKey, stationKey) {
+  const st = state.w1Stations[stationKey];
+  if (!st.unlocked) {
+    const titleEl = document.getElementById('modal-title');
+    const bodyEl = document.getElementById('modal-body');
+    titleEl.textContent = `Unlock ${st.name}`;
+    bodyEl.innerHTML = `
+      <div class="item-row">
+        <div class="item-info">
+          <h4>Construct & Open Station</h4>
+          <p>Requires ${st.cost}G to unlock permanent automated production and active service.</p>
+        </div>
+        <button class="action-btn gold" onclick="unlockW1Station('${stationKey}')">Unlock (${st.cost}G)</button>
+      </div>`;
+    document.getElementById('modal-backdrop').style.display = 'flex';
+    return;
+  }
+
+  // Unlocked station quick production + upgrade modal
+  if (stationKey === 'mainCafe') {
+    if (state.beans >= 1 && state.milk >= 1) {
+      state.beans -= 1; state.milk -= 1; state.coins += 25 * st.level;
+      showToast(`☕ Served specialty order (+${25 * st.level}G)!`);
+    } else {
+      state.coins += 12;
+      showToast("☕ Served house drip (+12G). Harvest Beans & Milk for +25G!");
+    }
+  } else if (stationKey === 'specialtyBrew') {
+    state.coins += 40 * st.level;
+    showToast(`⚗️ Syphon & V60 tasting served (+${40 * st.level}G)!`);
+  } else if (stationKey === 'bakeryCorner') {
+    state.coins += 55 * st.level;
+    showToast(`🥐 Fresh pastries & cakes baked (+${55 * st.level}G)!`);
+  } else if (stationKey === 'beanPlantation') {
+    state.beans += 4;
+    showToast("🌱 Harvested +4 Mountain Coffee Beans into Silos!");
+  } else if (stationKey === 'milkEggProc') {
+    state.milk += 3; state.eggs += 3; state.coins += 65;
+    showToast("🥛 Processed Dairy Milk & Farm Eggs (+65G)!");
+  } else if (stationKey === 'floralDistillery') {
+    state.bouquets += 2; state.coins += 75;
+    showToast("🧪 Distilled Floral Syrups & Scents (+75G)!");
+  } else if (stationKey === 'animalZone') {
+    state.milk += 3; state.eggs += 4;
+    showToast("🐄 Collected fresh Milk, Wool & Pasture Eggs!");
+  } else if (stationKey === 'giftShop') {
+    state.coins += 110;
+    showToast("🎁 Assembled Luxury Cafe & Floral Gift Box (+110G)!");
+  }
+  saveState(); updateHUD();
+}
+
+function unlockW1Station(stationKey) {
+  const st = state.w1Stations[stationKey];
+  if (state.coins >= st.cost) {
+    state.coins -= st.cost;
+    st.unlocked = true;
+    st.level = 1;
+    closeModal();
+    buildDetailedSector('cafe');
+    saveState(); updateHUD();
+    showToast(`🎉 Unlocked ${st.name}!`);
+  } else {
+    showToast(`⚠️ Need ${st.cost}G to unlock!`);
+  }
+}
+
+function openUnlockWorldModal(worldKey) {
+  const w = state.worlds[worldKey];
+  document.getElementById('modal-title').textContent = `Unlock ${w.name}`;
+  document.getElementById('modal-body').innerHTML = `
+    <div class="item-row">
+      <div class="item-info">
+        <h4>Open Cobblestone Pathway & Rail Depot</h4>
+        <p>Unlocks the full interactive isometric sector map and increases perimeter train loop payouts.</p>
+      </div>
+      <button class="action-btn gold" onclick="confirmUnlockWorld('${worldKey}')">Unlock (${w.cost}G)</button>
+    </div>`;
+  document.getElementById('modal-backdrop').style.display = 'flex';
+}
+
+function confirmUnlockWorld(worldKey) {
+  const w = state.worlds[worldKey];
+  if (state.coins >= w.cost) {
+    state.coins -= w.cost;
+    w.unlocked = true;
+    w.level = 1;
+    closeModal();
+    saveState(); updateHUD();
+    switchView(worldKey);
+    showToast(`🌟 Pathway opened to ${w.name}!`);
+  } else {
+    showToast(`⚠️ Need ${w.cost}G to unlock ${w.name}!`);
+  }
+}
+
+function openBankModal() {
+  document.getElementById('modal-title').textContent = "🏦 Valley Reserve Bank";
+  document.getElementById('modal-body').innerHTML = `
+    <div class="item-row">
+      <div class="item-info">
+        <h4>Vault Savings: ${Math.floor(state.bank)}G</h4>
+        <p>Earns ${(state.bankRate * 100).toFixed(0)}% compound interest every 10 seconds</p>
+      </div>
+      <button class="action-btn" onclick="depositBank(100)">Deposit 100G</button>
+    </div>
+    <div class="item-row">
+      <div class="item-info"><h4>Withdraw Savings</h4><p>Transfer all vault gold to wallet</p></div>
+      <button class="action-btn gold" onclick="withdrawBank()">Withdraw All</button>
+    </div>`;
+  document.getElementById('modal-backdrop').style.display = 'flex';
+}
+
+function depositBank(amt) {
+  if (state.coins >= amt) { state.coins -= amt; state.bank += amt; saveState(); updateHUD(); openBankModal(); showToast(`🏦 Deposited ${amt}G!`); }
+  else showToast("⚠️ Need at least 100G!");
+}
+function withdrawBank() {
+  if (state.bank > 0) { const a = Math.floor(state.bank); state.coins += a; state.bank = 0; saveState(); updateHUD(); openBankModal(); showToast(`🪙 Withdrew ${a}G!`); }
+}
+
+// World 2, 3, 4 Actions
+function harvestFloralWorld() { state.bouquets += 3; showToast("🌷 Harvested +3 Tulips, Roses & Lavender!"); saveState(); updateHUD(); }
+function craftBouquet() { state.bouquets += 1; state.coins += 75; showToast("💐 Crafted Signature Bouquet (+75G)!"); saveState(); updateHUD(); }
+function distillEssence() { state.coins += 90; showToast("🧪 Distilled Botanical Essence (+90G)!"); saveState(); updateHUD(); }
+function buildParts() { state.parts += 2; state.coins += 130; showToast("⚙️ Assembled +2 Vehicle Parts (+130G)!"); saveState(); updateHUD(); }
+function refineFuel() { state.fuel += 3; showToast("⛽ Refined +3 Bio-Kerosene Fuel Units!"); saveState(); updateHUD(); }
+function dispatchFlight() { state.fuel += 1; state.coins += 220; showToast("✈️ Cargo Aircraft Dispatched (+220G)!"); saveState(); updateHUD(); }
+
+function closeModal() { document.getElementById('modal-backdrop').style.display = 'none'; }
+
+// ==================== PASSIVE PRODUCTION & BANK INTEREST ====================
+setInterval(() => {
+  let income = 6 * state.w1Stations.mainCafe.level;
+  if (state.w1Stations.specialtyBrew.unlocked) income += 12;
+  if (state.w1Stations.bakeryCorner.unlocked) income += 16;
+  if (state.w1Stations.milkEggProc.unlocked) { income += 22; state.milk += 1; }
+  if (state.w1Stations.floralDistillery.unlocked) { income += 24; state.bouquets += 1; }
+  if (state.w1Stations.giftShop.unlocked) income += 30;
+  if (state.worlds.floral.unlocked) { income += 35; state.bouquets += 1; }
+  if (state.worlds.workshop.unlocked) { income += 60; state.parts += 1; }
+  if (state.worlds.spaceport.unlocked) { income += 95; state.fuel += 1; }
+
+  state.beans += 1;
+  state.eggs += 1;
+  state.coins += income;
+  saveState(); updateHUD();
+}, 5000);
+
+setInterval(() => {
+  if (state.bank > 0) { state.bank += state.bank * state.bankRate; saveState(); updateHUD(); }
+}, 10000);
+
+// ==================== CAMERA, JOYSTICK & PROJECTED HOTSPOT PLAQUES ====================
+const keys = {};
+let joyVec = { x: 0, y: 0 }, targetWalkPos = null, walkCycle = 0;
+window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; targetWalkPos = null; });
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+const joyZone = document.getElementById('joystick-zone'), joyKnob = document.getElementById('joystick-knob');
+let joyActive = false;
+function handleJoy(cx, cy) {
+  const r = joyZone.getBoundingClientRect();
+  let dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+  const maxR = 34, d = Math.hypot(dx, dy);
+  if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joyVec = { x: dx / maxR, y: dy / maxR };
+  targetWalkPos = null;
+}
+joyZone.addEventListener('pointerdown', e => { joyActive = true; joyZone.setPointerCapture(e.pointerId); handleJoy(e.clientX, e.clientY); });
+joyZone.addEventListener('pointermove', e => { if (joyActive) handleJoy(e.clientX, e.clientY); });
+joyZone.addEventListener('pointerup', () => { joyActive = false; joyVec = { x: 0, y: 0 }; joyKnob.style.transform = 'translate(0,0)'; });
+
+const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+let isDragging = false, dragMoved = false, lastX = 0, lastY = 0;
+
+canvas.addEventListener('pointerdown', e => { isDragging = true; dragMoved = false; lastX = e.clientX; lastY = e.clientY; });
+canvas.addEventListener('pointermove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  if (Math.hypot(dx, dy) > 5) dragMoved = true;
+  camYaw -= dx * 0.007;
+  camPitch = Math.max(0.24, Math.min(1.22, camPitch + dy * 0.006));
+  lastX = e.clientX; lastY = e.clientY;
+});
+canvas.addEventListener('pointerup', e => {
+  isDragging = false;
+  if (dragMoved) return;
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(clickTargets);
+  if (hits.length > 0 && hits[0].object.userData.onClick) {
+    hits[0].object.userData.onClick();
+    return;
+  }
+  if (currentView === 'overworld') {
+    const gh = raycaster.intersectObject(overworldGround);
+    if (gh.length > 0) { targetWalkPos = gh[0].point.clone(); targetWalkPos.y = 0; }
+  }
+});
+canvas.addEventListener('wheel', e => { camDist = Math.max(10, Math.min(54, camDist + e.deltaY * 0.02)); }, { passive: true });
+
+function focusCamera() {
+  camYaw = 0.65;
+  camPitch = currentView === 'overworld' ? 0.56 : 0.64;
+  camDist = currentView === 'overworld' ? 26 : 31;
+}
+
+function startLanding() {
+  document.getElementById('intro-overlay').style.display = 'none';
+  landingAnim = true; landingProgress = 0;
+  showToast("🚀 Touchdown at The Daily Grind Cafe & Farming Center!");
+}
+
+const hotspotLayer = document.getElementById('hotspot-layer');
+function updateProjectedHotspots() {
+  // Ensure DOM plaque count matches activeHotspots
+  while (hotspotLayer.children.length > activeHotspots.length) {
+    hotspotLayer.removeChild(hotspotLayer.lastChild);
+  }
+  while (hotspotLayer.children.length < activeHotspots.length) {
+    const el = document.createElement('div');
+    el.className = 'hotspot-plaque';
+    hotspotLayer.appendChild(el);
+  }
+
+  activeHotspots.forEach((hs, idx) => {
+    const el = hotspotLayer.children[idx];
+    const proj = hs.pos.clone().project(camera);
+    if (proj.z > 1) {
+      el.style.display = 'none';
+      return;
+    }
+    el.style.display = 'flex';
+    const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+    el.style.left = sx + 'px';
+    el.style.top = sy + 'px';
+    el.className = `hotspot-plaque ${hs.ready ? '' : 'locked'}`;
+    el.innerHTML = `<span>${hs.title}</span><span class="hotspot-badge ${hs.ready ? 'ready' : ''}">${hs.badge}</span>`;
+    el.onclick = (e) => { e.stopPropagation(); hs.onClick(); };
+  });
+}
+
+// ==================== MAIN RENDER LOOP ====================
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (currentView === 'overworld') {
+    const speed = 9.5;
+    let mx = 0, mz = 0, moving = false;
+    if (keys['w'] || keys['arrowup']) mz -= 1;
+    if (keys['s'] || keys['arrowdown']) mz += 1;
+    if (keys['a'] || keys['arrowleft']) mx -= 1;
+    if (keys['d'] || keys['arrowright']) mx += 1;
+    if (Math.hypot(joyVec.x, joyVec.y) > 0.05) { mx = joyVec.x; mz = joyVec.y; }
+
+    if (mx !== 0 || mz !== 0) {
+      const s = Math.sin(camYaw), c = Math.cos(camYaw);
+      const wx = mx * c + mz * s, wz = mz * c - mx * s;
+      const l = Math.hypot(wx, wz) || 1;
+      player.position.x += (wx / l) * speed * dt;
+      player.position.z += (wz / l) * speed * dt;
+      player.rotation.y = Math.atan2(wx, wz);
+      moving = true;
+    } else if (targetWalkPos) {
+      const dx = targetWalkPos.x - player.position.x, dz = targetWalkPos.z - player.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.35) {
+        player.position.x += (dx / dist) * speed * dt;
+        player.position.z += (dz / dist) * speed * dt;
+        player.rotation.y = Math.atan2(dx, dz);
+        moving = true;
+      } else targetWalkPos = null;
+    }
+
+    if (moving) {
+      walkCycle += dt * 11;
+      leftLeg.rotation.x = Math.sin(walkCycle) * 0.55;
+      rightLeg.rotation.x = -Math.sin(walkCycle) * 0.55;
+    } else {
+      leftLeg.rotation.x *= 0.8;
+      rightLeg.rotation.x *= 0.8;
+    }
+
+    const r = Math.hypot(player.position.x, player.position.z);
+    if (r > 43) { player.position.x *= 43 / r; player.position.z *= 43 / r; }
+
+    // Perimeter Train Loop
+    const prevA = trainAngle;
+    trainAngle = (trainAngle + dt * 0.22) % (Math.PI * 2);
+    if (trainAngle < prevA) {
+      const bonus = 35 + (state.worlds.floral.unlocked ? 45 : 0) + (state.worlds.workshop.unlocked ? 80 : 0) + (state.worlds.spaceport.unlocked ? 130 : 0);
+      state.coins += bonus;
+      saveState(); updateHUD();
+      showToast(`🚂 Perimeter Train loop complete (+${bonus}G)!`);
+    }
+    trainGroup.position.set(Math.cos(trainAngle) * TRACK_RADIUS, 0.1, Math.sin(trainAngle) * TRACK_RADIUS);
+    trainGroup.rotation.y = -trainAngle;
+
+    if (landingAnim) {
+      landingProgress = Math.min(1, landingProgress + dt * 0.75);
+      const ease = 1 - Math.pow(1 - landingProgress, 3);
+      const curD = 78 * (1 - ease) + camDist * ease;
+      const curH = 54 * (1 - ease) + Math.sin(camPitch) * camDist * ease;
+      camera.position.set(
+        player.position.x + Math.sin(camYaw) * Math.cos(camPitch) * curD,
+        curH,
+        player.position.z + Math.cos(camYaw) * Math.cos(camPitch) * curD
+      );
+      if (landingProgress >= 1) landingAnim = false;
+    } else {
+      camera.position.set(
+        player.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+        Math.sin(camPitch) * camDist,
+        player.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+      );
+    }
+    camera.lookAt(player.position.x, 1.35, player.position.z);
+  } else {
+    // Detailed Isometric Sector View Camera + Gentle Animal Grazing Motion
+    const t = clock.getElapsedTime();
+    animatedSectorAnimals.forEach(a => {
+      a.mesh.position.x = a.baseX + Math.sin(t * 1.4 + a.phase) * 0.45;
+    });
+    camera.position.set(
+      Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+      Math.sin(camPitch) * camDist,
+      Math.cos(camYaw) * Math.cos(camPitch) * camDist
+    );
+    camera.lookAt(0, 1.0, 0);
+  }
+
+  updateProjectedHotspots();
+  renderer.render(scene, camera);
+}
+
+function downloadStandalone() {
+  const blob = new Blob([document.documentElement.outerHTML], { type: 'text/html' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'wonder-worlds.html';
+  a.click();
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+buildDetailedSector('overworld');
+updateHUD();
+animate();
+</script>
+</body>
+</html>
